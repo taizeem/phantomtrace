@@ -27,3 +27,10 @@
 - Ethernet, VLAN, Linux cooked, raw IP, ARP, IPv4, IPv6, TCP, UDP, ICMP, DNS.
 - Parse errors are recorded on the packet; earlier layers are kept.
 - Not yet handled: checksums, IP reassembly, DNS over TCP, DNS answers.
+
+## TCP tracking
+
+- Passive state machine with bounded, least-recently-active eviction.
+- Timeouts follow packet timestamps.
+- Limits: reset checks are heuristic; checksums are not verified, so a
+  damaged or forged segment can influence state.
