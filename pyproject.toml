@@ -7,6 +7,7 @@ requires-python = ">=3.12"
 dependencies = [
     "pydantic>=2.7,<3",
     "pydantic-settings>=2.3,<3",
+    "scapy>=2.6,<3",
 ]
 
 [project.scripts]
@@ -14,8 +15,8 @@ phantomtrace = "phantomtrace.cli:main"
 
 [dependency-groups]
 dev = [
-    "mypy>=2.5.0",
-    "pytest>=9.2.0",
+    "mypy>=1.10",
+    "pytest>=8.2",
     "ruff>=0.5",
 ]
 
@@ -40,4 +41,9 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [tool.mypy]
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
+
+[[tool.mypy.overrides]]
+module = ["scapy.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
