@@ -24,7 +24,7 @@ def test_replay_a_file(tmp_path: Path) -> None:
     result = run_capture("-r", str(path))
 
     assert result.returncode == 0
-    assert result.stdout.count("link=1") == 3
+    assert result.stdout.count("ethertype=0x9000") == 3
     assert "received=3 delivered=3 dropped=0" in result.stdout
 
 
