@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     log_format: Literal["json", "console"] = "console"
     data_dir: Path = Path("data")
     queue_max_size: int = Field(default=10_000, ge=1, le=1_000_000)
+    tcp_max_connections: int = Field(default=50_000, ge=1, le=1_000_000)
+    tcp_idle_timeout: int = Field(default=300, ge=1)  # seconds
+    tcp_handshake_timeout: int = Field(default=30, ge=1)
+    tcp_closed_linger: int = Field(default=30, ge=0)
 
 
 def load_settings() -> Settings:
