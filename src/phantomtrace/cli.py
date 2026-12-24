@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pydantic import ValidationError
 
 from phantomtrace import __version__
+from phantomtrace.capture import cli as capture_cli
 from phantomtrace.config import load_settings
 from phantomtrace.logging_setup import configure_logging
 
@@ -25,6 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("info", help="show the active configuration")
+    capture = commands.add_parser("capture", help="read packets")
+    capture_cli.add_arguments(capture)
     return parser
 
 
@@ -42,6 +45,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_CONFIG_ERROR
 
     configure_logging(settings)
+
+    if args.command == "capture":
+        return capture_cli.run(args, settings)
 
     if args.command == "info":
         logger.debug("showing configuration", extra={"command": args.command})
