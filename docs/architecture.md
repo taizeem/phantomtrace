@@ -21,3 +21,9 @@
 - Live sources drop and count when full; file sources wait.
 - Packets are kept as raw bytes with nanosecond integer timestamps.
 - Current limitation: live capture runs the whole command as root.
+
+## Parsing
+
+- Ethernet, VLAN, Linux cooked, raw IP, ARP, IPv4, IPv6, TCP, UDP, ICMP, DNS.
+- Parse errors are recorded on the packet; earlier layers are kept.
+- Not yet handled: checksums, IP reassembly, DNS over TCP, DNS answers.
