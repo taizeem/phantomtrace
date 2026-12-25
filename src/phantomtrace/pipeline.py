@@ -4,6 +4,8 @@ from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from phantomtrace.anomaly.engine import AnomalyEngine
+from phantomtrace.anomaly.volume import VolumeMonitor
 from phantomtrace.capture.models import RawPacket
 from phantomtrace.config import Settings
 from phantomtrace.detection.engine import DetectionEngine
@@ -54,6 +56,14 @@ class AnalysisPipeline:
             active_timeout=settings.flow_active_timeout,
         )
         self.traffic = TrafficSummary()
+        self.anomaly = AnomalyEngine(
+            VolumeMonitor(
+                window_seconds=settings.anomaly_window_seconds,
+                min_history=settings.anomaly_min_history,
+                threshold=settings.anomaly_threshold,
+                min_bytes=settings.anomaly_min_bytes,
+            )
+        )
 
     def handle(self, raw: RawPacket) -> Analysis:
         packet = parse_packet(raw)
@@ -81,5 +91,7 @@ class AnalysisPipeline:
         for flow in flows:
             self.traffic.add(flow)
         alerts = self.detection.process(packet, streams, flows)
+        # No packet means input has ended: judge the unfinished windows.
+        alerts += self.anomaly.process(packet) if packet else self.anomaly.flush()
         self.alerts.update(alert.severity for alert in alerts)
         return Analysis(packet, events, streams, flows, alerts)

@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     flow_max_entries: int = Field(default=100_000, ge=1, le=1_000_000)
     flow_idle_timeout: int = Field(default=60, ge=1)  # seconds
     flow_active_timeout: int = Field(default=1800, ge=1)
+    anomaly_window_seconds: int = Field(default=60, ge=1)
+    anomaly_min_history: int = Field(default=10, ge=3, le=60)  # windows
+    anomaly_threshold: float = Field(default=6.0, gt=0)
+    anomaly_min_bytes: int = Field(default=1_000_000, ge=0)
 
 
 def load_settings() -> Settings:
