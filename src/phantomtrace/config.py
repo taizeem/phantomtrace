@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     tcp_idle_timeout: int = Field(default=300, ge=1)  # seconds
     tcp_handshake_timeout: int = Field(default=30, ge=1)
     tcp_closed_linger: int = Field(default=30, ge=0)
+    stream_max_bytes: int = Field(default=1_048_576, ge=0)  # per direction
+    stream_max_pending_bytes: int = Field(default=262_144, ge=0)
+    stream_max_total_bytes: int = Field(default=268_435_456, ge=0)
 
 
 def load_settings() -> Settings:
