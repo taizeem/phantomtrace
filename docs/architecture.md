@@ -41,3 +41,10 @@
 - Storage is capped per stream and, approximately, overall.
 - Limits: data missing from the very end of a stream is not reported as a gap;
   midstream pickup starts at the first data seen.
+
+## Flows
+
+- Bidirectional records with idle and active timeouts, bounded in number.
+- Limits: flows expire only when later packets arrive or input ends; after an
+  active-timeout split the initiator is guessed again and may swap; later IP
+  fragments form a separate flow without ports.
