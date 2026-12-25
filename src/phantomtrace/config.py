@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     stream_max_bytes: int = Field(default=1_048_576, ge=0)  # per direction
     stream_max_pending_bytes: int = Field(default=262_144, ge=0)
     stream_max_total_bytes: int = Field(default=268_435_456, ge=0)
+    flow_max_entries: int = Field(default=100_000, ge=1, le=1_000_000)
+    flow_idle_timeout: int = Field(default=60, ge=1)  # seconds
+    flow_active_timeout: int = Field(default=1800, ge=1)
 
 
 def load_settings() -> Settings:

@@ -5,6 +5,9 @@ from dataclasses import dataclass
 
 from phantomtrace.capture.models import RawPacket
 from phantomtrace.config import Settings
+from phantomtrace.flows.models import Flow
+from phantomtrace.flows.summary import TrafficSummary
+from phantomtrace.flows.table import FlowTable
 from phantomtrace.parsing.models import ParsedPacket
 from phantomtrace.parsing.parser import parse_packet
 from phantomtrace.parsing.summary import protocol_name
@@ -21,6 +24,7 @@ class Analysis:
     packet: ParsedPacket | None  # None for the final flush
     events: list[ConnectionEvent]
     streams: list[ReconstructedConnection]
+    flows: list[Flow]
 
 
 class AnalysisPipeline:
@@ -37,6 +41,12 @@ class AnalysisPipeline:
             max_pending_bytes=settings.stream_max_pending_bytes,
             max_total_bytes=settings.stream_max_total_bytes,
         )
+        self.flows = FlowTable(
+            max_flows=settings.flow_max_entries,
+            idle_timeout=settings.flow_idle_timeout,
+            active_timeout=settings.flow_active_timeout,
+        )
+        self.traffic = TrafficSummary()
 
     def handle(self, raw: RawPacket) -> Analysis:
         packet = parse_packet(raw)
@@ -45,9 +55,22 @@ class AnalysisPipeline:
             self.protocols["errors"] += 1
         events = self.tracker.process(packet)
         streams = self.reassembler.process(packet, events)
-        return Analysis(packet, events, streams)
+        flows = self.flows.process(packet)
+        return self._result(packet, events, streams, flows)
 
     def flush(self) -> Analysis:
         """Call once when input ends."""
         events = self.tracker.flush()
-        return Analysis(None, events, self.reassembler.close_all(events))
+        streams = self.reassembler.close_all(events)
+        return self._result(None, events, streams, self.flows.flush())
+
+    def _result(
+        self,
+        packet: ParsedPacket | None,
+        events: list[ConnectionEvent],
+        streams: list[ReconstructedConnection],
+        flows: list[Flow],
+    ) -> Analysis:
+        for flow in flows:
+            self.traffic.add(flow)
+        return Analysis(packet, events, streams, flows)
