@@ -1,0 +1,21 @@
+# Your own rules. Load with: phantomtrace capture ... --rules rules/example.toml
+
+[[rule]]
+id = "local-watched-path"
+title = "Watched path requested over plain HTTP"
+severity = "low"
+on = "stream"
+match = [
+  { field = "dst_port", op = "eq", value = 80 },
+  { field = "data", op = "startswith", value = "GET /index" },
+]
+
+[[rule]]
+id = "local-large-upload"
+title = "Large upload to a watched network"
+severity = "medium"
+on = "flow"
+match = [
+  { field = "bytes_out", op = "gt", value = 10000000 },
+  { field = "dst_ip", op = "in_cidr", value = "203.0.113.0/24" },
+]

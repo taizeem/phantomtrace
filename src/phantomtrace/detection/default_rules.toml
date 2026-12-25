@@ -1,0 +1,55 @@
+# Built-in rules. Thresholds are starting points: tune them for your network.
+
+[[rule]]
+id = "tcp-port-scan"
+title = "Many ports tried on one host"
+severity = "medium"
+on = "packet"
+group_by = ["src_ip", "dst_ip"]
+match = [
+  { field = "tcp_flags", op = "contains", value = "S" },
+  { field = "tcp_flags", op = "not_contains", value = "A" },
+]
+threshold = { count = 20, window_seconds = 60, distinct = "dst_port" }
+
+[[rule]]
+id = "tcp-host-sweep"
+title = "Same port tried on many hosts"
+severity = "medium"
+on = "packet"
+group_by = ["src_ip", "dst_port"]
+match = [
+  { field = "tcp_flags", op = "contains", value = "S" },
+  { field = "tcp_flags", op = "not_contains", value = "A" },
+]
+threshold = { count = 20, window_seconds = 60, distinct = "dst_ip" }
+
+[[rule]]
+id = "telnet-session"
+title = "Unencrypted Telnet session"
+severity = "medium"
+on = "flow"
+match = [
+  { field = "protocol", op = "eq", value = 6 },
+  { field = "dst_port", op = "eq", value = 23 },
+  { field = "bytes_in", op = "gt", value = 0 },
+  { field = "packets_in", op = "ge", value = 1 },
+  { field = "packets_out", op = "ge", value = 2 },
+]
+
+[[rule]]
+id = "dns-long-name"
+title = "Unusually long DNS name"
+severity = "low"
+on = "dns"
+match = [
+  { field = "is_response", op = "eq", value = false },
+  { field = "query_length", op = "gt", value = 80 },
+]
+
+[[rule]]
+id = "tcp-overlap-conflict"
+title = "TCP segments overlap with different data"
+severity = "high"
+on = "stream"
+match = [{ field = "conflicts", op = "gt", value = 0 }]
