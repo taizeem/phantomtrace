@@ -1,10 +1,14 @@
 """Connect the analysis stages, independently of any user interface."""
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from phantomtrace.capture.models import RawPacket
 from phantomtrace.config import Settings
+from phantomtrace.detection.engine import DetectionEngine
+from phantomtrace.detection.models import Alert
+from phantomtrace.detection.rules import Rule
 from phantomtrace.flows.models import Flow
 from phantomtrace.flows.summary import TrafficSummary
 from phantomtrace.flows.table import FlowTable
@@ -25,10 +29,13 @@ class Analysis:
     events: list[ConnectionEvent]
     streams: list[ReconstructedConnection]
     flows: list[Flow]
+    alerts: list[Alert]
 
 
 class AnalysisPipeline:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, rules: Sequence[Rule]) -> None:
+        self.detection = DetectionEngine(rules)
+        self.alerts: Counter[str] = Counter()  # by severity
         self.protocols: Counter[str] = Counter()
         self.tracker = ConnectionTracker(
             max_connections=settings.tcp_max_connections,
@@ -73,4 +80,6 @@ class AnalysisPipeline:
     ) -> Analysis:
         for flow in flows:
             self.traffic.add(flow)
-        return Analysis(packet, events, streams, flows)
+        alerts = self.detection.process(packet, streams, flows)
+        self.alerts.update(alert.severity for alert in alerts)
+        return Analysis(packet, events, streams, flows, alerts)

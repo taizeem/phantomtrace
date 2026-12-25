@@ -3,9 +3,10 @@
 import argparse
 from collections.abc import Mapping
 
-from phantomtrace.flows.export import FlowWriter
+from phantomtrace.detection.models import Alert
 from phantomtrace.flows.models import Flow
 from phantomtrace.flows.summary import TrafficSummary, protocol_label
+from phantomtrace.jsonl import JsonLinesWriter
 from phantomtrace.parsing.summary import format_summary
 from phantomtrace.pipeline import Analysis
 from phantomtrace.reassembly.export import StreamExporter
@@ -63,6 +64,14 @@ def format_flow(flow: Flow) -> str:
     return text
 
 
+def format_alert(alert: Alert) -> str:
+    details = " ".join(f"{k}={v}" for k, v in alert.evidence.items())
+    return (
+        f"  ! ALERT [{alert.severity}] {alert.rule_id}: {alert.title} "
+        f"({alert.source} -> {alert.target}) {details}"
+    )
+
+
 def format_counts(counts: Mapping[str, int]) -> str:
     return " ".join(f"{k}={v}" for k, v in sorted(counts.items())) or "none"
 
@@ -84,7 +93,8 @@ class Reporter:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
         self.streams = StreamExporter(args.extract) if args.extract else None
-        self.flows = FlowWriter(args.flows_out) if args.flows_out else None
+        self.flows = JsonLinesWriter(args.flows_out) if args.flows_out else None
+        self.alerts = JsonLinesWriter(args.alerts_out) if args.alerts_out else None
 
     def report(self, result: Analysis) -> None:
         if result.packet and not self.args.quiet:
@@ -101,8 +111,13 @@ class Reporter:
             if self.args.flows:
                 print(format_flow(flow))
             if self.flows:
-                self.flows.write(flow)
+                self.flows.write(flow.to_dict())
+        for alert in result.alerts:
+            print(format_alert(alert))
+            if self.alerts:
+                self.alerts.write(alert.to_dict())
 
     def close(self) -> None:
-        if self.flows:
-            self.flows.close()
+        for writer in (self.flows, self.alerts):
+            if writer:
+                writer.close()

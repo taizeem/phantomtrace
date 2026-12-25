@@ -17,6 +17,7 @@ from phantomtrace.capture.sources import (
     PcapFileSource,
 )
 from phantomtrace.config import Settings
+from phantomtrace.detection.rules import RuleError, load_rules
 from phantomtrace.pipeline import AnalysisPipeline
 
 
@@ -51,6 +52,17 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--top", type=positive_int, metavar="N", help="show the N busiest"
     )
+    parser.add_argument(
+        "--rules",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="FILE",
+        help="extra TOML rule file (may be repeated)",
+    )
+    parser.add_argument(
+        "--alerts-out", type=Path, metavar="FILE", help="save alerts as JSON Lines"
+    )
 
 
 async def _capture(
@@ -73,6 +85,12 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         print("error: --filter works only with --interface", file=sys.stderr)
         return 2
 
+    try:
+        rules = load_rules(args.rules)
+    except RuleError as error:
+        print(f"rule error: {error}", file=sys.stderr)
+        return 2
+
     source: PacketSource
     if args.read:
         source = PcapFileSource(args.read)
@@ -80,7 +98,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         source = LiveSource(args.interface, args.filter)
 
     engine = CaptureEngine(source, settings.queue_max_size)
-    pipeline = AnalysisPipeline(settings)
+    pipeline = AnalysisPipeline(settings, rules)
     try:
         with closing(Reporter(args)) as reporter:
             stats = asyncio.run(_capture(engine, args, pipeline, reporter))
@@ -96,6 +114,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     )
     print("protocols:", format_counts(pipeline.protocols))
     print("connections:", format_counts(pipeline.tracker.stats))
+    print("alerts:", format_counts(pipeline.alerts))
     if args.top:
         print(format_top(pipeline.traffic, args.top))
     return 0
