@@ -17,7 +17,9 @@ from phantomtrace.capture.sources import (
 )
 from phantomtrace.config import Settings
 from phantomtrace.parsing.summary import format_summary
-from phantomtrace.pipeline import AnalysisPipeline
+from phantomtrace.pipeline import Analysis, AnalysisPipeline
+from phantomtrace.reassembly.export import StreamExporter
+from phantomtrace.reassembly.reassembler import ReconstructedConnection
 from phantomtrace.tracking.models import ConnectionEvent, Endpoint
 
 
@@ -39,6 +41,12 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "-C", "--connections", action="store_true", help="show TCP connections"
     )
+    parser.add_argument(
+        "-S", "--streams", action="store_true", help="show reconstructed streams"
+    )
+    parser.add_argument(
+        "--extract", type=Path, metavar="DIR", help="save payloads to a new directory"
+    )
 
 
 def format_endpoint(endpoint: Endpoint) -> str:
@@ -57,19 +65,51 @@ def format_event(event: ConnectionEvent) -> str:
     return text
 
 
+def format_stream(result: ReconstructedConnection) -> str:
+    conn = result.connection
+    client, server = format_endpoint(conn.client), format_endpoint(conn.server)
+    lines = []
+    for source, target, stream in (
+        (client, server, result.client),
+        (server, client, result.server),
+    ):
+        if not stream.total_bytes:
+            continue
+        lines.append(
+            f"  ~ stream      {source} -> {target} bytes={stream.total_bytes} "
+            f"gaps={len(stream.gaps)} conflicts={stream.conflicts} "
+            f"truncated={stream.truncated}\n"
+            f"                sha256={stream.sha256}"
+        )
+    return "\n".join(lines)
+
+
+def report(
+    result: Analysis, args: argparse.Namespace, exporter: StreamExporter | None
+) -> None:
+    if result.packet and not args.quiet:
+        print(format_summary(result.packet))
+    if args.connections:
+        for event in result.events:
+            print(format_event(event))
+    for stream in result.streams:
+        if args.streams:
+            print(format_stream(stream))
+        if exporter:
+            exporter.write(stream)
+
+
 async def _capture(
-    engine: CaptureEngine, args: argparse.Namespace, pipeline: AnalysisPipeline
+    engine: CaptureEngine,
+    args: argparse.Namespace,
+    pipeline: AnalysisPipeline,
+    exporter: StreamExporter | None,
 ) -> CaptureStats:
     # Turn Ctrl+C into a clean stop so the summary is still printed.
     asyncio.get_running_loop().add_signal_handler(signal.SIGINT, engine.stop)
 
     def handle(raw: RawPacket) -> None:
-        result = pipeline.handle(raw)
-        if not args.quiet:
-            print(format_summary(result.packet))
-        if args.connections:
-            for event in result.events:
-                print(format_event(event))
+        report(pipeline.handle(raw), args, exporter)
 
     return await engine.run(handle, limit=args.count, duration=args.duration)
 
@@ -92,14 +132,12 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     engine = CaptureEngine(source, settings.queue_max_size)
     pipeline = AnalysisPipeline(settings)
     try:
-        stats = asyncio.run(_capture(engine, args, pipeline))
-    except CaptureError as error:
+        exporter = StreamExporter(args.extract) if args.extract else None
+        stats = asyncio.run(_capture(engine, args, pipeline, exporter))
+        report(pipeline.flush(), args, exporter)
+    except (CaptureError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-
-    for event in pipeline.tracker.flush():
-        if args.connections:
-            print(format_event(event))
 
     kernel = "n/a" if stats.kernel_dropped is None else stats.kernel_dropped
     print(
