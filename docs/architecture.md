@@ -55,3 +55,10 @@
 - Limits: slow scans stay under thresholds; encrypted content is not visible;
   content rules see only stored stream bytes; flow and stream alerts arrive
   when those end; flooding can push old entries out of bounded state.
+
+## Anomaly detection
+
+- Per-host median/MAD baselines, beacon timing and DNS subdomain entropy.
+- Limits: baselines live in memory and are lost on exit; a live window is
+  judged only when later traffic arrives; slow changes become the new normal;
+  timer-based software resembles beacons; random delays can hide a beacon.
