@@ -48,3 +48,10 @@
 - Limits: flows expire only when later packets arrive or input ends; after an
   active-timeout split the initiator is guessed again and may swap; later IP
   fragments form a separate flow without ports.
+
+## Detection
+
+- TOML rules over packet, DNS, flow and stream events, plus an ARP monitor.
+- Limits: slow scans stay under thresholds; encrypted content is not visible;
+  content rules see only stored stream bytes; flow and stream alerts arrive
+  when those end; flooding can push old entries out of bounded state.
