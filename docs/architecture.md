@@ -34,3 +34,10 @@
 - Timeouts follow packet timestamps.
 - Limits: reset checks are heuristic; checksums are not verified, so a
   damaged or forged segment can influence state.
+
+## Stream reconstruction
+
+- First copy wins on overlap; conflicts and gaps are recorded.
+- Storage is capped per stream and, approximately, overall.
+- Limits: data missing from the very end of a stream is not reported as a gap;
+  midstream pickup starts at the first data seen.
