@@ -6,7 +6,11 @@ import signal
 import sys
 from contextlib import closing
 from pathlib import Path
+from time import time_ns
 
+import psycopg
+
+from phantomtrace import __version__
 from phantomtrace.capture.engine import CaptureEngine
 from phantomtrace.capture.models import CaptureStats, RawPacket
 from phantomtrace.capture.output import Reporter, format_counts, format_top
@@ -17,7 +21,9 @@ from phantomtrace.capture.sources import (
     PcapFileSource,
 )
 from phantomtrace.config import Settings
-from phantomtrace.detection.rules import RuleError, load_rules
+from phantomtrace.detection.rules import Rule, RuleError, load_rules
+from phantomtrace.forensics.recorder import Recorder, file_sha256
+from phantomtrace.forensics.store import EvidenceError, EvidenceStore
 from phantomtrace.pipeline import AnalysisPipeline
 
 
@@ -63,6 +69,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--alerts-out", type=Path, metavar="FILE", help="save alerts as JSON Lines"
     )
+    parser.add_argument(
+        "--case", metavar="NAME", help="store evidence in the database as a new case"
+    )
 
 
 async def _capture(
@@ -70,14 +79,39 @@ async def _capture(
     args: argparse.Namespace,
     pipeline: AnalysisPipeline,
     reporter: Reporter,
+    recorder: Recorder | None,
 ) -> CaptureStats:
     # Turn Ctrl+C into a clean stop so the summary is still printed.
     asyncio.get_running_loop().add_signal_handler(signal.SIGINT, engine.stop)
 
     def handle(raw: RawPacket) -> None:
-        reporter.report(pipeline.handle(raw))
+        result = pipeline.handle(raw)
+        reporter.report(result)
+        if recorder:
+            recorder.record(result)
 
     return await engine.run(handle, limit=args.count, duration=args.duration)
+
+
+def _start_case(
+    store: EvidenceStore, args: argparse.Namespace, rules: list[Rule]
+) -> Recorder:
+    source = str(args.read) if args.read else f"interface {args.interface}"
+    digest = file_sha256(args.read) if args.read else None
+    writer = store.create_case(args.case, source, digest)
+    # Record how the analysis was done, so it can be repeated.
+    writer.add(
+        "run",
+        time_ns(),
+        {
+            "version": __version__,
+            "source": source,
+            "source_sha256": digest,
+            "filter": args.filter,
+            "rules": [rule.model_dump() for rule in rules],
+        },
+    )
+    return Recorder(writer)
 
 
 def run(args: argparse.Namespace, settings: Settings) -> int:
@@ -99,13 +133,27 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
 
     engine = CaptureEngine(source, settings.queue_max_size)
     pipeline = AnalysisPipeline(settings, rules)
+    store: EvidenceStore | None = None
+    recorder: Recorder | None = None
     try:
+        if args.case:
+            store = EvidenceStore(settings)  # fail before capturing anything
+            recorder = _start_case(store, args, rules)
         with closing(Reporter(args)) as reporter:
-            stats = asyncio.run(_capture(engine, args, pipeline, reporter))
-            reporter.report(pipeline.flush())
-    except (CaptureError, OSError) as error:
+            stats = asyncio.run(_capture(engine, args, pipeline, reporter, recorder))
+            final = pipeline.flush()
+            reporter.report(final)
+            if recorder:
+                recorder.record(final)
+                recorder.finish(stats)
+                writer = recorder.writer
+                print(f"case {writer.name} sealed: head={writer.head}")
+    except (CaptureError, EvidenceError, psycopg.Error, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    finally:
+        if store:
+            store.close()
 
     kernel = "n/a" if stats.kernel_dropped is None else stats.kernel_dropped
     print(
