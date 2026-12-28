@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
@@ -39,6 +39,11 @@ class Settings(BaseSettings):
     anomaly_min_history: int = Field(default=10, ge=3, le=60)  # windows
     anomaly_threshold: float = Field(default=6.0, gt=0)
     anomaly_min_bytes: int = Field(default=1_000_000, ge=0)
+    db_host: str = "127.0.0.1"
+    db_port: int = Field(default=5432, ge=1, le=65535)
+    db_name: str = "phantomtrace"
+    db_user: str = "phantomtrace"
+    db_password: SecretStr | None = None  # never printed or logged
 
 
 def load_settings() -> Settings:
