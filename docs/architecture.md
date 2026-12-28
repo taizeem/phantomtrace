@@ -70,3 +70,11 @@
 - Limits: a database administrator can rebuild a chain, so head hashes must be
   noted elsewhere; analysis settings other than rules are not recorded;
   database writes are synchronous; verification loads a whole case in memory.
+
+## API and live events
+
+- Capture publishes to Redis; a separate non-root API serves REST and WebSocket.
+- Token authentication, Host and Origin checks, bounded client queues.
+- Limits: one shared token, no TLS and no rate limiting, so keep it on
+  localhost; live messages can be lost, so reload through REST; publishing is
+  synchronous; the API uses the same database account as capture.
