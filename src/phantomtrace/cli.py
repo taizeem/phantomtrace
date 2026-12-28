@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pydantic import ValidationError
 
 from phantomtrace import __version__
+from phantomtrace.api import server
 from phantomtrace.capture import cli as capture_cli
 from phantomtrace.config import load_settings
 from phantomtrace.forensics import cli as evidence_cli
@@ -31,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
     capture_cli.add_arguments(capture)
     evidence = commands.add_parser("evidence", help="manage stored evidence")
     evidence_cli.add_arguments(evidence)
+    commands.add_parser("serve", help="run the HTTP and WebSocket API")
     return parser
 
 
@@ -53,6 +55,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return capture_cli.run(args, settings)
     if args.command == "evidence":
         return evidence_cli.run(args, settings)
+    if args.command == "serve":
+        return server.run(settings)
 
     if args.command == "info":
         logger.debug("showing configuration", extra={"command": args.command})
