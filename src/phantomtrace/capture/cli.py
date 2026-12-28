@@ -9,6 +9,7 @@ from pathlib import Path
 from time import time_ns
 
 import psycopg
+import redis
 
 from phantomtrace import __version__
 from phantomtrace.capture.engine import CaptureEngine
@@ -25,6 +26,7 @@ from phantomtrace.detection.rules import Rule, RuleError, load_rules
 from phantomtrace.forensics.recorder import Recorder, file_sha256
 from phantomtrace.forensics.store import EvidenceError, EvidenceStore
 from phantomtrace.pipeline import AnalysisPipeline
+from phantomtrace.realtime.publisher import EventPublisher
 
 
 def positive_int(text: str) -> int:
@@ -72,6 +74,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--case", metavar="NAME", help="store evidence in the database as a new case"
     )
+    parser.add_argument(
+        "--publish", action="store_true", help="send live events to the API"
+    )
 
 
 async def _capture(
@@ -80,6 +85,7 @@ async def _capture(
     pipeline: AnalysisPipeline,
     reporter: Reporter,
     recorder: Recorder | None,
+    publisher: EventPublisher | None,
 ) -> CaptureStats:
     # Turn Ctrl+C into a clean stop so the summary is still printed.
     asyncio.get_running_loop().add_signal_handler(signal.SIGINT, engine.stop)
@@ -89,6 +95,8 @@ async def _capture(
         reporter.report(result)
         if recorder:
             recorder.record(result)
+        if publisher:  # after recording, so announced alerts are already saved
+            publisher.publish(result, pipeline.protocols)
 
     return await engine.run(handle, limit=args.count, duration=args.duration)
 
@@ -135,12 +143,17 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     pipeline = AnalysisPipeline(settings, rules)
     store: EvidenceStore | None = None
     recorder: Recorder | None = None
+    publisher: EventPublisher | None = None
     try:
+        if args.publish:
+            publisher = EventPublisher(settings, args.case)
         if args.case:
             store = EvidenceStore(settings)  # fail before capturing anything
             recorder = _start_case(store, args, rules)
         with closing(Reporter(args)) as reporter:
-            stats = asyncio.run(_capture(engine, args, pipeline, reporter, recorder))
+            stats = asyncio.run(
+                _capture(engine, args, pipeline, reporter, recorder, publisher)
+            )
             final = pipeline.flush()
             reporter.report(final)
             if recorder:
@@ -148,7 +161,17 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
                 recorder.finish(stats)
                 writer = recorder.writer
                 print(f"case {writer.name} sealed: head={writer.head}")
-    except (CaptureError, EvidenceError, psycopg.Error, OSError) as error:
+            if publisher:
+                publisher.publish(final, pipeline.protocols)
+                publisher.finish(stats, pipeline.protocols)
+                print(f"published={publisher.published} failed={publisher.failed}")
+    except (
+        CaptureError,
+        EvidenceError,
+        psycopg.Error,
+        redis.RedisError,
+        OSError,
+    ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     finally:
