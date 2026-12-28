@@ -62,3 +62,11 @@
 - Limits: baselines live in memory and are lost on exit; a live window is
   judged only when later traffic arrives; slow changes become the new normal;
   timer-based software resembles beacons; random delays can hide a beacon.
+
+## Evidence
+
+- Per-case SHA-256 hash chain in PostgreSQL, sealed when the run completes.
+- Append-only triggers; incidents are computed from stored alerts and flows.
+- Limits: a database administrator can rebuild a chain, so head hashes must be
+  noted elsewhere; analysis settings other than rules are not recorded;
+  database writes are synchronous; verification loads a whole case in memory.
