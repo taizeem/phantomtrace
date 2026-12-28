@@ -44,6 +44,15 @@ class Settings(BaseSettings):
     db_name: str = "phantomtrace"
     db_user: str = "phantomtrace"
     db_password: SecretStr | None = None  # never printed or logged
+    redis_host: str = "127.0.0.1"
+    redis_port: int = Field(default=6379, ge=1, le=65535)
+    redis_password: SecretStr | None = None
+    redis_channel: str = "phantomtrace:events"
+    api_host: str = "127.0.0.1"
+    api_port: int = Field(default=8080, ge=1, le=65535)
+    api_token: SecretStr | None = None  # at least 32 characters
+    api_allowed_hosts: list[str] = ["127.0.0.1", "localhost"]
+    api_allowed_origins: list[str] = ["http://localhost:5173"]
 
 
 def load_settings() -> Settings:

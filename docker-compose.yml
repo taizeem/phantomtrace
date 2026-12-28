@@ -16,5 +16,24 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    image: redis:7
+    command:
+      - redis-server
+      - --requirepass
+      - ${PHANTOMTRACE_REDIS_PASSWORD:?set it in .env}
+      # Live messages only, so nothing is written to disk.
+      - --save
+      - ""
+    environment:
+      REDISCLI_AUTH: ${PHANTOMTRACE_REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:${PHANTOMTRACE_REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   pgdata:
