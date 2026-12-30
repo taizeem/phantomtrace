@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     db_name: str = "phantomtrace"
     db_user: str = "phantomtrace"
     db_password: SecretStr | None = None  # never printed or logged
+    db_reader_password: SecretStr | None = None  # for the read-only account
     redis_host: str = "127.0.0.1"
     redis_port: int = Field(default=6379, ge=1, le=65535)
     redis_password: SecretStr | None = None

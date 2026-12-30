@@ -10,13 +10,17 @@ from phantomtrace.config import Settings
 from phantomtrace.flows.models import iso_time
 from phantomtrace.forensics.chain import verify_chain
 from phantomtrace.forensics.correlate import correlate
+from phantomtrace.forensics.reader import create_reader
 from phantomtrace.forensics.store import EvidenceError, EvidenceStore
+
+READER_ROLE = "phantomtrace_reader"
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     actions = parser.add_subparsers(dest="action", required=True)
     actions.add_parser("init", help="create the database tables")
     actions.add_parser("list", help="list cases")
+    actions.add_parser("create-reader", help="create the read-only account")
     verify = actions.add_parser("verify", help="check a case for tampering")
     verify.add_argument("case")
     verify.add_argument("--head", help="final hash you noted when the case was made")
@@ -28,7 +32,7 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
     try:
         store = EvidenceStore(settings)
         try:
-            return _dispatch(store, args)
+            return _dispatch(store, args, settings)
         finally:
             store.close()
     except (EvidenceError, psycopg.Error) as error:
@@ -36,10 +40,18 @@ def run(args: argparse.Namespace, settings: Settings) -> int:
         return 1
 
 
-def _dispatch(store: EvidenceStore, args: argparse.Namespace) -> int:
+def _dispatch(
+    store: EvidenceStore, args: argparse.Namespace, settings: Settings
+) -> int:
     if args.action == "init":
         store.init_schema()
         print("database ready")
+    elif args.action == "create-reader":
+        password = settings.db_reader_password
+        if password is None or not password.get_secret_value():
+            raise EvidenceError("set PHANTOMTRACE_DB_READER_PASSWORD in .env")
+        create_reader(store, READER_ROLE, password.get_secret_value())
+        print(f"read-only account ready: {READER_ROLE}")
     elif args.action == "list":
         for case in store.cases():
             state = "sealed" if case.closed else "OPEN"
