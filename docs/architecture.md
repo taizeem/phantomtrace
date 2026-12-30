@@ -4,8 +4,9 @@
 
     capture -> parsing -> TCP tracking -> stream reconstruction
                        -> flow analysis
-    events -> detection (+ custom rules) -> correlation -> evidence store
-    evidence/alerts -> Redis -> FastAPI/WebSockets -> React
+    events -> detection (+ custom rules) -> evidence store -> correlation
+    capture -> Redis -> FastAPI/WebSocket -> React
+    evidence store -> FastAPI/REST -> React
 
 ## Decisions
 
@@ -78,3 +79,10 @@
 - Limits: one shared token, no TLS and no rate limiting, so keep it on
   localhost; live messages can be lost, so reload through REST; publishing is
   synchronous; the API uses the same database account as capture.
+
+## Dashboard
+
+- React and TypeScript; the token is held in memory only.
+- Live alerts over WebSocket; cases, verification and records over REST.
+- Limits: the API address is fixed to 127.0.0.1:8080; live alerts are cleared
+  on reload; the case list refreshes only on request.
