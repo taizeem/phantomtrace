@@ -1,26 +1,17 @@
 import { useState } from "react";
-import { API, useLive } from "./live";
-
-type Case = { name: string; record_count: number; closed: boolean };
-type Incident = { source: string; severity: string; alerts: number; rules: string[] };
-
-async function get<T>(path: string, token: string): Promise<T> {
-  const response = await fetch(`http://${API}${path}`, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!response.ok) throw new Error(`Request failed (${response.status})`);
-  return response.json() as Promise<T>;
-}
+import { get, type Case } from "./api";
+import CaseView from "./CaseView";
+import { useLive } from "./live";
 
 function Dashboard({ token }: { token: string }) {
   const { alerts, protocols, status } = useLive(token);
   const [cases, setCases] = useState<Case[]>([]);
-  const [incidents, setIncidents] = useState<Incident[]>([]);
+  const [selected, setSelected] = useState("");
   const [error, setError] = useState("");
 
-  const load = async <T,>(path: string, save: (value: T) => void) => {
+  const refresh = async () => {
     try {
-      save(await get<T>(path, token));
+      setCases(await get<Case[]>("/api/cases", token));
       setError("");
     } catch (reason) {
       setError(String(reason));
@@ -45,26 +36,19 @@ function Dashboard({ token }: { token: string }) {
       </ul>
 
       <h2>Cases</h2>
-      <button onClick={() => load("/api/cases", setCases)}>Refresh</button>
+      <button onClick={refresh}>Refresh</button>
       {error && <p role="alert">{error}</p>}
       {cases.map((c) => (
         <button
           key={c.name}
-          onClick={() => {
-            setIncidents([]);
-            load(`/api/cases/${encodeURIComponent(c.name)}/incidents`, setIncidents);
-          }}
+          aria-pressed={c.name === selected}
+          onClick={() => setSelected(c.name)}
         >
           {c.name} ({c.record_count}){c.closed ? "" : " OPEN"}
         </button>
       ))}
-      <ul>
-        {incidents.map((n, i) => (
-          <li key={i} className={n.severity}>
-            <b>{n.severity}</b> {n.source}: {n.alerts} alert(s), {n.rules.join(", ")}
-          </li>
-        ))}
-      </ul>
+      {/* A new key resets all state when another case is chosen. */}
+      {selected && <CaseView key={selected} name={selected} token={token} />}
     </main>
   );
 }
