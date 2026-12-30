@@ -1,0 +1,7 @@
+# Send only what the image needs, so secrets and captures can never get in.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+**/__pycache__

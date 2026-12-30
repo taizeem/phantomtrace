@@ -1,6 +1,16 @@
+# `docker compose up` starts the databases only (for development).
+# `--profile app` adds the API and dashboard. `capture` is run on demand.
+
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: [/tmp]
+
 services:
   postgres:
     image: postgres:17
+    restart: unless-stopped
     environment:
       POSTGRES_USER: ${PHANTOMTRACE_DB_USER:-phantomtrace}
       POSTGRES_DB: ${PHANTOMTRACE_DB_NAME:-phantomtrace}
@@ -18,6 +28,7 @@ services:
 
   redis:
     image: redis:7
+    restart: unless-stopped
     command:
       - redis-server
       - --requirepass
@@ -34,6 +45,66 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  api:
+    <<: *hardened
+    profiles: [app]
+    build: .
+    image: phantomtrace:local
+    restart: unless-stopped
+    command: ["serve"]
+    environment:
+      PHANTOMTRACE_ENVIRONMENT: production
+      PHANTOMTRACE_API_HOST: 0.0.0.0
+      PHANTOMTRACE_API_TOKEN: ${PHANTOMTRACE_API_TOKEN:-}
+      PHANTOMTRACE_DB_HOST: postgres
+      PHANTOMTRACE_DB_NAME: ${PHANTOMTRACE_DB_NAME:-phantomtrace}
+      # The API gets the account that cannot write.
+      PHANTOMTRACE_DB_USER: phantomtrace_reader
+      PHANTOMTRACE_DB_PASSWORD: ${PHANTOMTRACE_DB_READER_PASSWORD:-}
+      PHANTOMTRACE_REDIS_HOST: redis
+      PHANTOMTRACE_REDIS_PASSWORD: ${PHANTOMTRACE_REDIS_PASSWORD}
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/health')"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  dashboard:
+    <<: *hardened
+    profiles: [app]
+    build: ./dashboard
+    image: phantomtrace-dashboard:local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:5173:8080"
+
+  capture:
+    <<: *hardened
+    profiles: [capture]
+    build: .
+    image: phantomtrace:local
+    # Root inside the container, but with raw sockets as its only capability.
+    user: root
+    cap_add: [NET_RAW]
+    network_mode: host
+    entrypoint: ["phantomtrace", "capture"]
+    environment:
+      PHANTOMTRACE_DB_PORT: ${PHANTOMTRACE_DB_PORT:-5432}
+      PHANTOMTRACE_DB_USER: ${PHANTOMTRACE_DB_USER:-phantomtrace}
+      PHANTOMTRACE_DB_NAME: ${PHANTOMTRACE_DB_NAME:-phantomtrace}
+      PHANTOMTRACE_DB_PASSWORD: ${PHANTOMTRACE_DB_PASSWORD}
+      PHANTOMTRACE_REDIS_PORT: ${PHANTOMTRACE_REDIS_PORT:-6379}
+      PHANTOMTRACE_REDIS_PASSWORD: ${PHANTOMTRACE_REDIS_PASSWORD}
 
 volumes:
   pgdata:
