@@ -1,0 +1,6 @@
+:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
+main { max-width: 60rem; margin: auto; padding: 1rem; }
+button, input { margin: 0.25rem; padding: 0.4rem 0.8rem; }
+li { list-style: none; border-left: 4px solid gray; padding: 0.3rem 0.6rem; margin: 0.3rem 0; }
+li.medium { border-color: orange; }
+li.high, li.critical { border-color: red; }
